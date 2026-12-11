@@ -225,6 +225,10 @@
         $('errorText').textContent = e.message;
         show('errorView', true);
       } else if (!proj) {
+        if (navigator.onLine !== false) {
+          $('firstOpenOffline').textContent = 'Projektdaten konnten nicht geladen werden: ' + e.message + (e.code ? ' [' + e.code + ']' : '');
+          $('firstOpenOffline').className = 'banner err';
+        }
         show('firstOpenOffline', true);
       }
     }

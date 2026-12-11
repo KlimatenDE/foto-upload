@@ -47,6 +47,9 @@
 
   /* ---------- backend API ---------- */
   async function api(action, body, timeoutMs) {
+    if (!CFG.API_URL || /HIER_DEPLOYMENT/.test(CFG.API_URL)) {
+      throw Object.assign(new Error('config.js: API_URL ist nicht eingetragen.'), { code: 'CONFIG' });
+    }
     const ctl = 'AbortController' in root ? new AbortController() : null;
     const timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs || 120000) : null;
     let res;
@@ -58,10 +61,15 @@
         redirect: 'follow', cache: 'no-store', signal: ctl ? ctl.signal : undefined,
       });
     } catch (e) {
-      throw Object.assign(new Error('Keine Verbindung'), { offline: true });
+      const online = !(root.navigator && navigator.onLine === false);
+      throw Object.assign(new Error(online
+        ? 'Server nicht erreichbar. Bitte API_URL in config.js und die Freigabe der Apps-Script-Bereitstellung („Jeder“) prüfen.'
+        : 'Keine Verbindung'), { offline: true });
     } finally { if (timer) clearTimeout(timer); }
     let j;
-    try { j = await res.json(); } catch (e) { throw Object.assign(new Error('Server nicht erreichbar (' + res.status + ')'), { offline: true }); }
+    try { j = await res.json(); } catch (e) {
+      throw Object.assign(new Error('Unerwartete Antwort vom Server (HTTP ' + res.status + '). Ist die Apps-Script-Bereitstellung auf „Jeder“ freigegeben?'), { offline: true });
+    }
     if (!j.ok) throw Object.assign(new Error(j.error || 'Fehler'), { code: j.code });
     return j;
   }
