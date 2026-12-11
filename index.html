@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2C5F2D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Klimaten Fotos">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Klimaten Foto-Upload</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--green:#2C5F2D;--green-tint:#E3ECE2;--sand:#EAE6E1;--sand-dark:#D9D3CB;--ink:#111;--muted:#5E5A55;
+    --red:#B3261E;--red-tint:#F9E3E1;--amber:#8A5A00;--amber-tint:#FFF1D6;--radius:14px}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--sand);color:var(--ink);font-family:Manrope,"Nunito Sans",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+  header{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 16px;gap:10px}
+  header img{height:34px;width:auto}
+  .logo-text{color:var(--green);font-size:20px;font-weight:800;letter-spacing:.04em}
+  .chip{font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap}
+  .chip.on{background:var(--green-tint);color:var(--green)}
+  .chip.off{background:var(--amber-tint);color:var(--amber)}
+  .card{background:#fff;border-radius:var(--radius);padding:18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  h1{font-size:22px;line-height:1.25;font-weight:800;margin:0 0 10px;color:var(--green);word-break:break-word}
+  h2{font-size:16px;font-weight:800;margin:0 0 12px}
+  .badge{display:inline-block;background:var(--green);color:#fff;font-weight:700;font-size:13px;padding:5px 12px;border-radius:999px}
+  label{display:block;font-weight:700;font-size:14px;margin:0 0 6px}
+  .opt{font-weight:500;color:var(--muted)}
+  .field{margin-bottom:14px}.field:last-child{margin-bottom:0}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:380px){.row2{grid-template-columns:1fr}}
+  input[type=text],select,textarea{width:100%;font:inherit;font-size:16px;padding:12px 14px;border:1.5px solid var(--sand-dark);border-radius:10px;background:#fff;color:var(--ink);outline:none}
+  input[type=text]:focus,select:focus,textarea:focus{border-color:var(--green)}
+  textarea{min-height:70px;resize:vertical}
+  .profile-summary{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .profile-summary b{display:block;font-size:15px}
+  .profile-summary span{font-size:13px;color:var(--muted)}
+  .link{background:none;border:0;color:var(--green);font:inherit;font-weight:800;font-size:14px;cursor:pointer;padding:6px 0;text-decoration:underline}
+  .pickers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:104px;border-radius:12px;
+    background:var(--green);color:#fff;font-weight:800;font-size:15px;cursor:pointer;text-align:center;padding:12px;margin:0}
+  .pick.alt{background:var(--green-tint);color:var(--green);border:2px solid var(--green)}
+  .pick.disabled{opacity:.45}
+  .pick svg{width:30px;height:30px}
+  .pick input{display:none}
+  .hint{font-size:12.5px;color:var(--muted);margin:10px 0 0;line-height:1.5}
+  .bar{height:8px;background:var(--sand);border-radius:4px;overflow:hidden;margin:10px 0 6px}
+  .bar i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+  .stat{font-size:15px;font-weight:700}
+  .stat small{display:block;font-weight:500;color:var(--muted);font-size:13px;margin-top:3px;line-height:1.45}
+  .banner{border-radius:10px;padding:12px 14px;font-size:14px;font-weight:600;margin:12px 0 0;line-height:1.45}
+  .banner.off{background:var(--amber-tint);color:var(--amber)}
+  .banner.err{background:var(--red-tint);color:var(--red)}
+  .banner.ok{background:var(--green-tint);color:var(--green)}
+  .banner .actions{display:flex;gap:14px;margin-top:6px}
+  .batches{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px}
+  .batches li{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:9px 12px;background:#FAF9F7;border-radius:8px}
+  .batches li span:last-child{font-weight:700;white-space:nowrap}
+  .btn{display:block;width:100%;border:0;border-radius:12px;background:var(--green);color:#fff;font:inherit;font-size:17px;font-weight:800;padding:16px;cursor:pointer;text-align:center;text-decoration:none}
+  .btn.secondary{background:#fff;color:var(--green);border:2px solid var(--green)}
+  .projects{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+  .projects a{display:block;padding:14px;border-radius:10px;background:#FAF9F7;color:var(--ink);text-decoration:none;font-weight:700}
+  .projects a span{display:block;font-size:13px;color:var(--muted);font-weight:500}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;
+    background:#1f1f1f;color:#fff;padding:12px 18px;border-radius:10px;font-weight:700;font-size:14px;transition:all .25s;pointer-events:none;max-width:90%;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img id="logo" alt="Klimaten" src="logo.png">
+    <span class="chip on" id="net">Online</span>
+  </header>
+
+  <!-- Invalid link -->
+  <div id="errorView" class="card hidden">
+    <p class="eyebrow">Link nicht verfügbar</p>
+    <h1 style="color:var(--ink);font-size:19px" id="errorText"></h1>
+    <p class="hint">Bitte wende dich an deinen Ansprechpartner bei Klimaten, um einen aktuellen Upload-Link zu erhalten.</p>
+  </div>
+
+  <!-- Opened without project link -->
+  <div id="homeView" class="card hidden">
+    <p class="eyebrow">Klimaten Foto-Upload</p>
+    <h2>Meine Projekte</h2>
+    <ul class="projects" id="projects"></ul>
+    <p class="hint" id="noProjects">Bitte öffne den Upload-Link, den du von Klimaten bekommen hast.</p>
+  </div>
+
+  <!-- Upload -->
+  <div id="mainView" class="hidden">
+    <div class="card">
+      <p class="eyebrow">Projekt</p>
+      <h1 id="project">…</h1>
+      <span class="badge" id="gewerk"></span>
+      <div class="banner off hidden" id="firstOpenOffline">Projektdaten konnten noch nicht geladen werden. Bitte den Link einmal mit Internet öffnen.</div>
+    </div>
+
+    <div class="card">
+      <div id="profileEdit">
+        <h2>Deine Angaben</h2>
+        <div class="row2">
+          <div class="field"><label for="name">Name</label><input type="text" id="name" autocomplete="name" placeholder="Max Muster"></div>
+          <div class="field"><label for="company">Firma</label><input type="text" id="company" autocomplete="organization" placeholder="Elektro Muster GmbH"></div>
+        </div>
+        <p class="hint" style="margin-top:0">Wird nur auf diesem Gerät gespeichert.</p>
+      </div>
+      <div id="profileView" class="profile-summary hidden">
+        <div><b id="pvName"></b><span id="pvCompany"></span></div>
+        <button class="link" id="editProfile" type="button">Ändern</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="field" id="houseField">
+        <label for="house">Haus / Netzanschluss</label>
+        <select id="house"><option value="">Bitte auswählen …</option></select>
+      </div>
+      <div class="field">
+        <label for="comment">Kommentar <span class="opt">(optional)</span></label>
+        <textarea id="comment" placeholder="z. B. Zählerschrank vor/nach Umbau, Strings 1–4 …"></textarea>
+      </div>
+      <div class="pickers">
+        <label class="pick" id="pickCamera">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Foto aufnehmen
+          <input type="file" id="camera" accept="image/*" capture="environment">
+        </label>
+        <label class="pick alt" id="pickGallery">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          Galerie / Videos
+          <input type="file" id="gallery" accept="image/*,video/*,application/pdf" multiple>
+        </label>
+      </div>
+      <div class="banner err hidden" id="formMsg"></div>
+      <p class="hint">Fotos werden sofort auf dem Gerät gesichert und automatisch hochgeladen – auch wenn gerade kein Netz da ist (z. B. im Keller).</p>
+    </div>
+
+    <div class="card" id="statusCard">
+      <h2>Status</h2>
+      <div class="stat" id="statMain">Noch keine Fotos.</div>
+      <div class="bar hidden" id="statBarWrap"><i id="statBar"></i></div>
+      <div class="banner off hidden" id="offlineMsg">Kein Internet – die Fotos sind auf dem Gerät gesichert und werden automatisch hochgeladen, sobald wieder Verbindung besteht. Dafür die App dann kurz öffnen.</div>
+      <div class="banner err hidden" id="failMsg">
+        <span id="failText"></span>
+        <div class="actions"><button class="link" id="retry" type="button">Erneut versuchen</button><button class="link" id="discard" type="button">Verwerfen</button></div>
+      </div>
+      <ul class="batches" id="batches"></ul>
+      <button class="btn secondary" id="finish" type="button" style="margin-top:16px">Fertig für heute</button>
+    </div>
+
+    <p class="hint hidden" id="iosHint" style="text-align:center">Tipp: Über <b>Teilen → „Zum Home-Bildschirm“</b> als App speichern – dann ist der Upload für dieses Projekt immer griffbereit.</p>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
