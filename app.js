@@ -6,7 +6,7 @@
   const q = new URLSearchParams(location.search);
   const L = { p: q.get('p') || '', g: q.get('g') || '', k: q.get('k') || '' };
   const KEY = L.p + '|' + L.g;
-  let proj = null, profile = { name: '', company: '' }, swReg = null;
+  let proj = null, profile = { name: '', company: '' }, swReg = null, selCat = '';
 
   const pref = {
     get: function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
@@ -63,8 +63,37 @@
     houses.forEach(function (h) { const o = document.createElement('option'); o.value = h.id; o.textContent = h.name; sel.appendChild(o); });
     if (houses.some(function (h) { return h.id === keep; })) sel.value = keep;
     show('houseField', houses.length > 0);
+    const cats = (proj && proj.categories) || [];
+    if (!cats.some(function (c) { return c.path === selCat; })) {
+      const last = pref.get('cat|' + KEY);
+      selCat = cats.some(function (c) { return c.path === last; }) ? last : '';
+    }
+    renderCats();
     updatePickers();
   }
+
+  /* ---------- categories (= target subfolder) ---------- */
+  function renderCats() {
+    const box = $('cats'), cats = (proj && proj.categories) || [];
+    box.innerHTML = '';
+    show('catField', cats.length > 0);
+    let group = null;
+    cats.forEach(function (c) {
+      if (c.group && c.group !== group) {
+        const h = document.createElement('div'); h.className = 'cat-group'; h.textContent = c.group; box.appendChild(h);
+      }
+      group = c.group || null;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cat' + (c.group ? ' sub' : '') + (c.path === selCat ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function () {
+        selCat = c.path; pref.set('cat|' + KEY, selCat); renderCats(); updatePickers();
+      });
+      box.appendChild(b);
+    });
+  }
+  function catLabel() { return selCat ? selCat.replace('/', ' › ') : ''; }
 
   function selectedHouse() {
     const houses = (proj && proj.houses) || [];
@@ -76,17 +105,17 @@
     if (profile.name.length < 2) return 'Bitte deinen Namen eingeben.';
     if (profile.company.length < 2) return 'Bitte deine Firma eingeben.';
     if (proj.houses && proj.houses.length && !selectedHouse()) return 'Bitte Haus / Netzanschluss auswählen.';
+    if (proj.categories && proj.categories.length && !selCat) return 'Bitte auswählen, was du fotografierst (Ordner).';
     return '';
   }
 
   function updatePickers() {
     const bad = !!validationError();
-    $('pickCamera').classList.toggle('disabled', bad);
-    $('pickGallery').classList.toggle('disabled', bad);
+    ['pickCamera', 'pickVideo', 'pickGallery'].forEach(function (id) { $(id).classList.toggle('disabled', bad); });
     if (!bad) msg('');
   }
 
-  ['pickCamera', 'pickGallery'].forEach(function (id) {
+  ['pickVideo', 'pickGallery'].forEach(function (id) {
     $(id).addEventListener('click', function (e) {
       const err = validationError();
       if (err) { e.preventDefault(); msg(err); renderProfile(profile.name.length < 2 || profile.company.length < 2); }
@@ -103,29 +132,156 @@
     }, 400);
   });
 
+  function uploadMeta() {
+    const h = selectedHouse();
+    return {
+      p: L.p, g: L.g, k: L.k, project: proj.project, cat: selCat,
+      houseId: h ? h.id : '', houseName: h ? h.name : '',
+      name: profile.name, company: profile.company, comment: $('comment').value.trim(),
+    };
+  }
+
   async function onFiles(e) {
     const files = Array.prototype.slice.call(e.target.files || []);
     e.target.value = '';
     if (!files.length) return;
     const err = validationError();
     if (err) return msg(err);
-    const h = selectedHouse();
     try {
-      const r = await E.enqueue({
-        p: L.p, g: L.g, k: L.k, project: proj.project,
-        houseId: h ? h.id : '', houseName: h ? h.name : '',
-        name: profile.name, company: profile.company, comment: $('comment').value.trim(),
-      }, files);
+      const r = await E.enqueue(uploadMeta(), files);
       await E.saveProfile(profile);
       renderProfile(false);
-      toast(r.count === 1 ? '1 Datei auf dem Gerät gesichert' : r.count + ' Dateien auf dem Gerät gesichert');
+      toast((r.count === 1 ? '1 Datei' : r.count + ' Dateien') + ' gesichert → ' + catLabel());
       kick();
     } catch (ex) {
       msg('Speichern auf dem Gerät fehlgeschlagen: ' + (ex && ex.message || ex) + '. Ist der Speicher voll?');
     }
   }
   $('camera').addEventListener('change', onFiles);
+  $('video').addEventListener('change', onFiles);
   $('gallery').addEventListener('change', onFiles);
+
+  /* ---------- in-app camera: many photos, one "Fertig" ---------- */
+  const cam = { stream: null, track: null, ic: null, ids: [], urls: [], busy: false, torch: false };
+
+  $('pickCamera').addEventListener('click', openCamera);
+
+  async function openCamera() {
+    const err = validationError();
+    if (err) { msg(err); renderProfile(profile.name.length < 2 || profile.company.length < 2); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $('camera').click();
+    try {
+      cam.stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } },
+      });
+    } catch (ex) {
+      msg('Kamera konnte nicht geöffnet werden (' + (ex && ex.name || ex) + '). Bitte Kamera-Zugriff für diese Seite erlauben ' +
+        'oder „Aus Galerie / Dateien wählen“ → Kamera nutzen.');
+      return;
+    }
+    cam.track = cam.stream.getVideoTracks()[0];
+    cam.ic = ('ImageCapture' in window) ? new ImageCapture(cam.track) : null;
+    cam.ids = []; cam.urls = []; cam.torch = false;
+    const caps = cam.track.getCapabilities ? cam.track.getCapabilities() : {};
+    show('camTorch', !!caps.torch);
+    $('camTorch').classList.remove('on');
+    $('camVideo').srcObject = cam.stream;
+    $('camCat').textContent = catLabel() || L.g;
+    $('camStrip').innerHTML = '';
+    $('camCount').textContent = '0';
+    show('cam', true);
+    document.body.style.overflow = 'hidden';
+  }
+
+  async function grabPhoto() {
+    if (cam.ic && cam.ic.takePhoto) {
+      try { return await cam.ic.takePhoto(); } catch (e) { /* fall back to a video frame */ }
+    }
+    const v = $('camVideo'), c = document.createElement('canvas');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0);
+    return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.92); });
+  }
+
+  $('camShutter').addEventListener('click', async function () {
+    if (cam.busy || !cam.stream) return;
+    cam.busy = true;
+    const fl = $('camFlash'); fl.classList.add('go'); setTimeout(function () { fl.classList.remove('go'); }, 60);
+    try {
+      const blob = await grabPhoto();
+      if (!blob || !blob.size) throw new Error('leeres Bild');
+      const now = new Date();
+      const pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '_' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+      const file = new File([blob], 'IMG_' + stamp + '_' + (cam.ids.length + 1) + '.jpg', { type: 'image/jpeg', lastModified: now.getTime() });
+      const r = await E.enqueue(uploadMeta(), [file], { draft: true }); // saved on the phone right away
+      cam.ids = cam.ids.concat(r.ids);
+      const url = URL.createObjectURL(blob); cam.urls.push(url);
+      const img = document.createElement('img'); img.src = url; img.alt = '';
+      $('camStrip').prepend(img);
+      $('camCount').textContent = String(cam.ids.length);
+      if (navigator.vibrate) navigator.vibrate(20);
+    } catch (ex) {
+      toast('Foto fehlgeschlagen: ' + (ex && ex.message || ex));
+    } finally { cam.busy = false; }
+  });
+
+  $('camTorch').addEventListener('click', async function () {
+    try {
+      cam.torch = !cam.torch;
+      await cam.track.applyConstraints({ advanced: [{ torch: cam.torch }] });
+      $('camTorch').classList.toggle('on', cam.torch);
+    } catch (e) { cam.torch = false; }
+  });
+
+  function closeCamera() {
+    if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); });
+    cam.stream = null; cam.track = null; cam.ic = null;
+    cam.urls.forEach(function (u) { URL.revokeObjectURL(u); });
+    cam.urls = [];
+    $('camVideo').srcObject = null;
+    show('cam', false);
+    document.body.style.overflow = '';
+  }
+
+  $('camDone').addEventListener('click', async function () {
+    const ids = cam.ids.slice(); cam.ids = [];
+    closeCamera();
+    if (!ids.length) return;
+    await E.commitDrafts(ids);
+    await E.saveProfile(profile);
+    renderProfile(false);
+    toast((ids.length === 1 ? '1 Foto' : ids.length + ' Fotos') + ' gesichert → ' + catLabel());
+    kick();
+  });
+
+  $('camCancel').addEventListener('click', async function () {
+    if (cam.ids.length && !confirm(cam.ids.length + ' Foto(s) verwerfen?')) return;
+    const ids = cam.ids.slice(); cam.ids = [];
+    closeCamera();
+    if (ids.length) await E.discardDrafts(ids);
+    refresh();
+  });
+
+  /* Photos from a camera session that was interrupted (app closed, phone locked …) */
+  async function checkDrafts() {
+    if (cam.stream) return;
+    const d = await E.listDrafts(L.p, L.g);
+    show('draftMsg', d.length > 0);
+    $('draftText').textContent = d.length + ' Foto(s) aus einer unterbrochenen Kamera-Aufnahme sind noch auf dem Gerät.';
+  }
+  $('draftAdd').addEventListener('click', async function () {
+    const d = await E.listDrafts(L.p, L.g);
+    await E.commitDrafts(d.map(function (i) { return i.id; }));
+    show('draftMsg', false); toast(d.length + ' Foto(s) hinzugefügt'); kick();
+  });
+  $('draftDrop').addEventListener('click', async function () {
+    const d = await E.listDrafts(L.p, L.g);
+    if (!confirm(d.length + ' Foto(s) endgültig verwerfen?')) return;
+    await E.discardDrafts(d.map(function (i) { return i.id; }));
+    show('draftMsg', false);
+  });
 
   $('finish').addEventListener('click', async function () {
     await E.closeBatches(L.p, L.g);
@@ -216,7 +372,7 @@
     renderProject();
     try {
       const r = await E.api('project', L, 20000);
-      proj = { p: L.p, g: L.g, k: L.k, url: location.href, project: r.project, gewerk: r.gewerk, houses: r.houses };
+      proj = { p: L.p, g: L.g, k: L.k, url: location.href, project: r.project, gewerk: r.gewerk, houses: r.houses, categories: r.categories || [] };
       await E.saveProject(KEY, proj);
       renderProject();
     } catch (e) {
@@ -233,6 +389,7 @@
       }
     }
     refresh();
+    checkDrafts();
     kick();
   }
   init();
