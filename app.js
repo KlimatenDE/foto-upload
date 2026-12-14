@@ -73,24 +73,46 @@
   }
 
   /* ---------- categories (= target subfolder) ---------- */
+  const FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+
+  function selectCat(path) { selCat = path; pref.set('cat|' + KEY, selCat); renderCats(); updatePickers(); }
+
+  /* One row per main folder. A main folder with subfolders shows them as choices inside its row. */
   function renderCats() {
     const box = $('cats'), cats = (proj && proj.categories) || [];
     box.innerHTML = '';
     show('catField', cats.length > 0);
-    let group = null;
+    const rows = [], byGroup = {};
     cats.forEach(function (c) {
-      if (c.group && c.group !== group) {
-        const h = document.createElement('div'); h.className = 'cat-group'; h.textContent = c.group; box.appendChild(h);
+      if (!c.group) { rows.push({ leaf: c }); return; }
+      if (!byGroup[c.group]) { byGroup[c.group] = { name: c.group, children: [] }; rows.push(byGroup[c.group]); }
+      byGroup[c.group].children.push(c);
+    });
+    rows.forEach(function (r) {
+      if (r.leaf) {
+        const on = r.leaf.path === selCat;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cat-row leaf' + (on ? ' on' : '');
+        b.innerHTML = '<span class="cat-ico">' + FOLDER_SVG + '</span><span class="cat-name"></span><span class="cat-check">' + CHECK_SVG + '</span>';
+        b.querySelector('.cat-name').textContent = r.leaf.label;
+        b.addEventListener('click', function () { selectCat(r.leaf.path); });
+        box.appendChild(b);
+        return;
       }
-      group = c.group || null;
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'cat' + (c.group ? ' sub' : '') + (c.path === selCat ? ' on' : '');
-      b.textContent = c.label;
-      b.addEventListener('click', function () {
-        selCat = c.path; pref.set('cat|' + KEY, selCat); renderCats(); updatePickers();
+      const active = r.children.some(function (c) { return c.path === selCat; });
+      const d = document.createElement('div');
+      d.className = 'cat-row parent' + (active ? ' active' : '');
+      d.innerHTML = '<div class="cat-head"><span class="cat-ico">' + FOLDER_SVG + '</span><span class="cat-name"></span></div><div class="cat-subs"></div>';
+      d.querySelector('.cat-name').textContent = r.name;
+      r.children.forEach(function (c) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cat-sub' + (c.path === selCat ? ' on' : '');
+        b.textContent = c.label;
+        b.addEventListener('click', function () { selectCat(c.path); });
+        d.querySelector('.cat-subs').appendChild(b);
       });
-      box.appendChild(b);
+      box.appendChild(d);
     });
   }
   function catLabel() { return selCat ? selCat.replace('/', ' › ') : ''; }
