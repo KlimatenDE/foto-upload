@@ -95,7 +95,8 @@
 
   /* ---------- public: queue ---------- */
   /** Stores files on the device and adds them to the open batch for this project/work type/house. */
-  async function enqueue(meta, files) {
+  async function enqueue(meta, files, opts) {
+    const draft = !!(opts && opts.draft);
     if (root.navigator && navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
     const batches = await getAll('batches');
     let batch = batches.filter(function (b) {
@@ -107,23 +108,37 @@
 
     const d = await db();
     const t = d.transaction(['items', 'blobs', 'batches'], 'readwrite');
-    let n = 0;
+    let n = 0; const ids = [];
     Array.prototype.forEach.call(files, function (f, i) {
       if (!f || !f.size) return;
       const id = uid();
       t.objectStore('blobs').put(f, id);
       t.objectStore('items').put({
-        id: id, batchId: batch.id, p: meta.p, g: meta.g, k: meta.k, houseId: meta.houseId || '',
+        id: id, batchId: batch.id, p: meta.p, g: meta.g, k: meta.k, houseId: meta.houseId || '', cat: meta.cat || '',
         fileName: f.name || ('foto-' + now + '-' + i + '.jpg'), type: f.type || 'application/octet-stream',
         size: f.size, takenAt: f.lastModified || now, createdAt: now + i,
-        status: 'pending', offset: 0, session: null, attempts: 0, error: null,
+        status: draft ? 'draft' : 'pending', offset: 0, session: null, attempts: 0, error: null,
       });
-      n++;
+      ids.push(id); n++;
     });
     t.objectStore('batches').put(batch);
     await done(t);
     emit();
-    return { batchId: batch.id, count: n };
+    return { batchId: batch.id, count: n, ids: ids };
+  }
+
+  /* Drafts = photos from the in-app camera: saved on the device at once (nothing is lost if the
+     app is closed), uploaded only after "Fertig". */
+  async function listDrafts(p, g) {
+    return (await getAll('items')).filter(function (i) { return i.status === 'draft' && (!p || (i.p === p && i.g === g)); });
+  }
+  async function commitDrafts(ids) {
+    for (const id of ids) { const it = await get('items', id); if (it && it.status === 'draft') { it.status = 'pending'; await put('items', it); } }
+    emit();
+  }
+  async function discardDrafts(ids) {
+    for (const id of ids) { await del('blobs', id); await del('items', id); }
+    emit();
   }
 
   async function updateOpenBatch(p, g, houseId, patch) {
@@ -161,7 +176,9 @@
   async function stats() {
     const items = await getAll('items'), batches = await getAll('batches');
     const s = { waiting: 0, waitingBytes: 0, uploaded: 0, failed: 0, totalBytes: 0, sentBytes: 0, current: null, batches: [], errors: [] };
+    s.drafts = 0;
     items.forEach(function (it) {
+      if (it.status === 'draft') { s.drafts++; return; }
       if (it.status === 'done') { s.uploaded++; return; }
       if (it.status === 'failed') { s.failed++; s.errors.push(it.fileName + ': ' + it.error); return; }
       s.waiting++; s.waitingBytes += it.size; s.totalBytes += it.size; s.sentBytes += it.offset || 0;
@@ -221,7 +238,7 @@
     for (let round = 0; round < 2; round++) {
       try {
         if (!it.session) {
-          const r = await api('start', Object.assign({ houseId: it.houseId, fileName: it.fileName, mimeType: it.type, size: it.size, takenAt: it.takenAt }, auth));
+          const r = await api('start', Object.assign({ houseId: it.houseId, cat: it.cat || '', fileName: it.fileName, mimeType: it.type, size: it.size, takenAt: it.takenAt }, auth));
           it.session = r.session; it.driveName = r.fileName; it.offset = 0;
           await put('items', it);
         } else if (wasInterrupted || it.offset > 0) {
@@ -269,7 +286,8 @@
           await api('finish', {
             p: b.p, g: b.g, k: b.k,
             batch: { id: b.id, houseId: b.houseId, name: b.name, company: b.company, comment: b.comment,
-              createdAt: b.createdAt, files: ok.map(function (i) { return i.driveName || i.fileName; }), failed: its.length - ok.length },
+              createdAt: b.createdAt, files: ok.map(function (i) { return { name: i.driveName || i.fileName, cat: i.cat || '' }; }),
+              failed: its.length - ok.length },
           });
         } catch (e) {
           if (e.offline) return;
@@ -284,7 +302,7 @@
   }
 
   root.KlimatenEngine = {
-    api: api, enqueue: enqueue, processAll: processAll, stats: stats, closeBatches: closeBatches,
+    api: api, enqueue: enqueue, listDrafts: listDrafts, commitDrafts: commitDrafts, discardDrafts: discardDrafts, processAll: processAll, stats: stats, closeBatches: closeBatches,
     updateOpenBatch: updateOpenBatch, retryFailed: retryFailed, removeFailed: removeFailed,
     getProfile: getProfile, saveProfile: saveProfile, getProject: getProject, saveProject: saveProject,
     listProjects: listProjects, onChange: function (f) { listeners.push(f); },
