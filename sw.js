@@ -3,7 +3,7 @@
  * • continues queued uploads in the background where the browser allows it (Android/Chrome Background Sync) */
 importScripts('config.js', 'engine.js');
 
-const CACHE = 'klimaten-foto-v3'; // bump when deploying new app files
+const CACHE = 'klimaten-foto-v4'; // bump when deploying new app files
 const SHELL = ['./', 'index.html', 'app.js', 'engine.js', 'config.js', 'manifest.webmanifest', 'logo.png', 'favicon.png',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png'];
 const RUNTIME_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
